@@ -1,7 +1,7 @@
+"use client";
+
 import { useMemo, useRef, useState } from "react";
 import * as v from "valibot";
-
-"use client";
 
 type FormErrorValues = string[] | undefined;
 export type FormErrors = Record<string, FormErrorValues>;
@@ -30,7 +30,7 @@ const getElementValue = (el: HTMLElement) => {
 	}
 };
 
-export const createForm = <T extends object>(props: CreateFormProps<T>) => {
+export const useForm = <T extends object>(props: CreateFormProps<T>) => {
 	const { initialValues, schema, initialDirty = false, scrollGap = 0 } = props;
 
 	const [ data, setData ] = useState<T>(structuredClone(initialValues));
@@ -93,14 +93,11 @@ export const createForm = <T extends object>(props: CreateFormProps<T>) => {
 		bindElementsStatus.current = {};
 	};
 
-	const handledDirty = useRef<Is>(initialDirty);
-	const setDirty = (value: Is = false) => handledDirty.current = value;
+	const [ handledDirty, setDirty ] = useState<Is>(initialDirty);
 	const isDirty = useMemo(() => {
-		return !!(handledDirty.current || JSON.stringify(data) !== JSON.stringify(initialValues));
-	}, [handledDirty.current, data]);
+		return !!(handledDirty || JSON.stringify(data) !== JSON.stringify(initialValues));
+	}, [handledDirty, data]);
 
-	const allErrors = useRef<FormErrors>({});
-	const errorsTotal = useRef(0);
 	const [ injectedErrors, setInjectedErrors ] = useState<FormErrors>({});
 	const injectErrors = (values: FormErrors) => {
 		Object.keys(values).filter(key => bindElementsStatus.current[key]).forEach(key => {
@@ -139,22 +136,17 @@ export const createForm = <T extends object>(props: CreateFormProps<T>) => {
 		return squeezeErrors(validationErrors, injectedErrors);
 	};
 	const errors = useMemo(() => {
-		const builtErrors = buildErrors(data, injectedErrors);
-		allErrors.current = builtErrors;
-		errorsTotal.current = Object.keys(builtErrors).length;
-
-		return builtErrors;
+		return buildErrors(data, injectedErrors);
 	}, [data, injectedErrors]);
+	const errorsTotal = useMemo(() => {
+		return Object.keys(errors).length;
+	}, [errors]);
 
-	const submitting = useRef<Is>(false);
-	const setSubmitting = (value: Is = false) => submitting.current = value;
-	const isSubmitting = useMemo(() => {
-		return submitting.current;
-	}, [submitting.current]);
+	const [ isSubmitting, setSubmitting ] = useState<Is>(false);
 
 	const isValid = useMemo(() => {
-		return errorsTotal.current === 0;
-	}, [errorsTotal.current]);
+		return errorsTotal === 0;
+	}, [errorsTotal]);
 
 	const isSubmitDisabled = useMemo(() => {
 		return !!(!isValid || !isDirty || isSubmitting);
@@ -163,9 +155,9 @@ export const createForm = <T extends object>(props: CreateFormProps<T>) => {
 	const scrollByErrors = () => {
 		if (isServer) return;
 		if (Object.keys(bindElements.current).length === 0) return;
-		if (errorsTotal.current === 0) return;
+		if (errorsTotal === 0) return;
 
-		const scrollTargets: ScrollTargets = Object.keys(allErrors.current).filter(key => bindElements.current[key]?.length > 0).map(key => {
+		const scrollTargets: ScrollTargets = Object.keys(errors).filter(key => bindElements.current[key]?.length > 0).map(key => {
 			const el = bindElements.current[key][0];
 
 			return { el: el, top: el.getBoundingClientRect().top };
@@ -190,7 +182,7 @@ export const createForm = <T extends object>(props: CreateFormProps<T>) => {
 		try {
 			await handler?.();
 		} finally {
-			setSubmitting();
+			setSubmitting(false);
 			scrollByErrors();
 		}
 	};

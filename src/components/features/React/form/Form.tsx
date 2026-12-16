@@ -3,11 +3,11 @@
 "use client";
 
 import { checkboxItems, formErrorMessage, formSchema, initialBasicValues, initialFormValues, radioItems, selectItems } from "@/_global/form/schema";
-import { createForm } from "./_models/createForm";
+import { useForm } from "./_models/createForm";
 import type { FormSchema } from "@/_global/form/schema";
 
 export default function ReactForm() {
-	const { data, setData, errors, setErrors, isSubmitDisabled, onSubmit, bindElement, reset } = createForm<FormSchema>({
+	const { data, setData, errors, setErrors, isSubmitDisabled, onSubmit, bindElement, reset } = useForm<FormSchema>({
 		initialValues: initialFormValues,
 		schema: formSchema,
 	});
