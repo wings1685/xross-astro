@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as v from "valibot";
 
 type FormErrorValues = string[] | undefined;
@@ -96,7 +96,7 @@ export const useForm = <T extends object>(props: CreateFormProps<T>) => {
 	const [ handledDirty, setDirty ] = useState<Is>(initialDirty);
 	const isDirty = useMemo(() => {
 		return !!(handledDirty || JSON.stringify(data) !== JSON.stringify(initialValues));
-	}, [handledDirty, data]);
+	}, [ handledDirty, data, initialValues ]);
 
 	const [ injectedErrors, setInjectedErrors ] = useState<FormErrors>({});
 	const injectErrors = (values: FormErrors) => {
@@ -104,8 +104,8 @@ export const useForm = <T extends object>(props: CreateFormProps<T>) => {
 			bindElementsStatus.current[key].hasInjectedError = true;
 		});
 		setInjectedErrors(values);
-	}
-	const validate = (values: T) => {
+	};
+	const validate = useCallback((values: T) => {
 		const result = v.safeParse(schema, values);
 		if (!isDirty || result.success) return {};
 
@@ -115,8 +115,8 @@ export const useForm = <T extends object>(props: CreateFormProps<T>) => {
 		if (issues.nested) receivedErrors = { ...receivedErrors, ...issues.nested };
 
 		return receivedErrors;
-	};
-	const squeezeErrors = (validationErrors: FormErrors, injectedErrors: FormErrors) => {
+	}, [ isDirty, schema ]);
+	const squeezeErrors = useCallback((validationErrors: FormErrors, injectedErrors: FormErrors) => {
 		const { dirtyKeys, changedKeys } = updateElementsStatus();
 		changedKeys.filter(key => bindElementsStatus.current[key].hasInjectedError).forEach(key => {
 			bindElementsStatus.current[key].hasInjectedError = false;
@@ -129,35 +129,41 @@ export const useForm = <T extends object>(props: CreateFormProps<T>) => {
 		)));
 
 		return { ...squeezedInjectedErrors, ...dirtyErrors };
-	};
-	const buildErrors = (values: T, injectedErrors: FormErrors) => {
+	}, []);
+	const buildErrors = useCallback((values: T, injectedErrors: FormErrors) => {
 		const validationErrors = validate(values);
 
 		return squeezeErrors(validationErrors, injectedErrors);
-	};
-	const errors = useMemo(() => {
-		return buildErrors(data, injectedErrors);
-	}, [data, injectedErrors]);
-	const errorsTotal = useMemo(() => {
-		return Object.keys(errors).length;
-	}, [errors]);
+	}, [ squeezeErrors, validate ]);
+	const [ errors, setErrors ] = useState<FormErrors>({});
+	const errorsTotal = useRef(0);
+	const errorKeys = useRef<(keyof FormErrors)[]>([]);
+	useEffect(() => {
+		const setErrorsByChanged = () => {
+			const errors = buildErrors(data, injectedErrors);
+			setErrors(errors);
+			errorKeys.current = Object.keys(errors);
+			errorsTotal.current = errorKeys.current.length;
+		};
+		setErrorsByChanged();
+	}, [ buildErrors, data, injectedErrors ]);
 
 	const [ isSubmitting, setSubmitting ] = useState<Is>(false);
 
 	const isValid = useMemo(() => {
-		return errorsTotal === 0;
-	}, [errorsTotal]);
+		return Object.keys(errors).length === 0;
+	}, [ errors ]);
 
 	const isSubmitDisabled = useMemo(() => {
 		return !!(!isValid || !isDirty || isSubmitting);
-	}, [isValid, isDirty, isSubmitting]);
+	}, [ isValid, isDirty, isSubmitting ]);
 
 	const scrollByErrors = () => {
 		if (isServer) return;
 		if (Object.keys(bindElements.current).length === 0) return;
-		if (errorsTotal === 0) return;
+		if (errorsTotal.current === 0) return;
 
-		const scrollTargets: ScrollTargets = Object.keys(errors).filter(key => bindElements.current[key]?.length > 0).map(key => {
+		const scrollTargets: ScrollTargets = errorKeys.current.filter(key => bindElements.current[key]?.length > 0).map(key => {
 			const el = bindElements.current[key][0];
 
 			return { el: el, top: el.getBoundingClientRect().top };
